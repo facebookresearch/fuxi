@@ -1,0 +1,55 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Ablation pretraining data: an exact, shuffled 70K-step schedule over four streams. Per-rank
+# batch sizes assume 128 GPUs (global 3,072 image-text or 1,024 text samples per step).
+# Replace every /path/to placeholder.
+data:
+  tokenizer: Qwen/Qwen2.5-1.5B-Instruct
+  mode: fixed_schedule
+  seed: 81001
+  total_steps: 70000
+  num_workers: 8
+  prefetch_factor: 8
+  cond_dropout_prob: 0.1
+  streams:
+    image_1:
+      steps: 46667
+      batch_size: 24  # per rank
+      bucketing: true
+      seed: 81004
+      replacement_seed: 81104
+      max_replacement_attempts: 16
+      sources:
+        pairs_1:
+          {type: pairs, manifest: /path/to/ablation_pairs_1.parquet, image_root: /path/to/ablation_pairs_1/images, p_und: 0.4, max_seq_len: 2048, caption_key: caption, center_crop: true}
+    image_2:
+      steps: 9333
+      batch_size: 24
+      bucketing: true
+      seed: 81005
+      replacement_seed: 81105
+      max_replacement_attempts: 16
+      sources:
+        pairs_2:
+          {type: pairs, manifest: /path/to/ablation_pairs_2.parquet, image_root: /path/to/ablation_pairs_2/images, p_und: 0.4, max_seq_len: 2048, caption_key: caption, center_crop: true}
+    text_1:
+      steps: 7000
+      batch_size: 8
+      bucketing: false
+      seed: 81006
+      replacement_seed: 81106
+      max_replacement_attempts: 16
+      sources:
+        finevision_text: {type: text, manifest: /path/to/finevision_text.parquet, max_seq_len: 2048}
+    text_2:
+      steps: 7000
+      batch_size: 8
+      bucketing: false
+      seed: 81007
+      replacement_seed: 81107
+      max_replacement_attempts: 16
+      sources:
+        llava_onevision_text: {type: text, manifest: /path/to/llava_onevision_text.parquet, max_seq_len: 2048}

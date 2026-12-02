@@ -1,0 +1,92 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Fuxi model config: Qwen2.5-1.5B LLM + RQ-Res + RP-MoE + end-to-end unified VAE (Wan2.2),
+# SigLIP2 over VAE latents, and a 10-layer flow head.
+
+model:
+  llm:
+    path: Qwen/Qwen2.5-1.5B-Instruct
+    load_pretrained: true
+    vocab_size: 151669          # len(tokenizer) after fuxi.tokenizer.build_tokenizer
+    config_overrides: {}        # applied when load_pretrained is false
+
+  rq_res:                       # contribution 1; enabled=false gives the standard residual
+    enabled: true
+    num_blocks: 7               # 28 layers -> 7 blocks of 4 layers
+
+  rp_moe:                       # contribution 2; enabled=false gives the dense FFN
+    enabled: true
+    n_experts_u: 4
+    n_experts_g: 4
+    top_k: 2
+    bias_update_rate: 1.0e-3    # aux-loss-free balancing step (gamma)
+
+  vision:
+    path: google/siglip2-so400m-patch16-512
+    load_pretrained: true
+    feature_layer: -2           # keep 26 of the 27 SigLIP2 layers
+    attn_implementation: sdpa
+    config_overrides: {}
+
+  vae:
+    path: ${oc.env:FUXI_ASSETS,assets}/Wan2.2_VAE.pth   # filled in by scripts/download_assets.sh
+    load_pretrained: true
+    z_dim: 48
+    dim: 160
+    dec_dim: 256
+    init_decoder: true
+    fsdp2_clone_outputs: false  # only matters if Encoder3d/Decoder3d are FSDP2 units (numerically a no-op)
+    fast_image_conv2d: false    # exact single-frame Conv2d path (speed only)
+    freeze_time_conv: true      # temporal resamplers never run on single images
+
+  hidden_size: 1536
+  clip_latent_dim: 1152
+  image_latent_dim: 48
+  latent_grid: 32               # 512 px / 16
+  patch_size: 1
+  add_time_embeds: true
+
+  flow_head:
+    num_layers: 10
+    num_attention_heads: 24
+    num_key_value_heads: 8
+    head_dim: 64
+    intermediate_size: 8960
+
+  attention_backend: flex       # flex | sdpa
+
+  transport:
+    path_type: Linear
+    prediction: velocity
+    snr_type: lognorm
+    do_shift: true
+    shift_seq_len: 1024         # timestep shift fixed at the 512x512 sequence length
+    train_eps: 0.0
+    sample_eps: 0.0
+
+  loss:
+    ntp_coeff: 0.2
+    flow_coeff: 1.0
+    und_max_t0: 1.0             # understanding images are clean (t = 1, no flow loss)
+
+  e2e_vae:                      # contribution 3; enabled=false gives a frozen VAE without reconstruction
+    enabled: true
+    task_use_posterior_mean: true
+    understanding_grad_scale: 1.0
+    generation_grad_scale: 0.0  # the flow loss never updates the VAE
+    reconstruction_batch_size: 2  # sampled latents decoded per rank on VAE-update steps
+    preserve_uniform_task_graph: true
+    freeze: false               # true: frozen VAE (eval mode), posterior-mean task path, no reconstruction
+
+  sampling:
+    method: euler
+    num_steps: 50
+    guidance_scale: 7.5
+    time_shift: 3.0
+    atol: 1.0e-6
+    rtol: 1.0e-3
+
+  gradient_checkpointing: true

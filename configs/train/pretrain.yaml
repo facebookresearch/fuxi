@@ -1,0 +1,58 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Stage 1 pretraining (all parameters, including the VAE). Per-rank batch sizes in
+# configs/data/pretrain.yaml give a global batch of 4,608 on 512 GPUs.
+#
+#   torchrun --nnodes N --nproc_per_node G -m fuxi.train \
+#     --config configs/train/pretrain.yaml output_dir=/path/to/run
+_base_: [../model/fuxi_base.yaml, ../data/pretrain.yaml]
+
+seed: 1
+output_dir: ???
+
+train:
+  max_steps: 200000
+  log_every: 10
+  ckpt_every: 500
+  export_every: 5000
+  resume: auto
+  init_from: null
+  init_use_ema: true
+  continue_from: null
+  lr: 1.0e-4
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.01
+  lr_schedule:
+    type: constant
+  vae_lr: 1.0e-5
+  vae_weight_decay: 0.0
+  vae_update_every: 4  # VAE updated on steps with step % 4 == 0
+  vae_reconstruction_coeff: 1.0
+  # LPIPS-VGG weights from scripts/download_assets.sh (null: fetch the public ones online).
+  reconstruction: {w_l1: 2.0, w_lpips: 0.4, lpips_path: "${oc.env:FUXI_ASSETS,assets}/lpips_vgg16.pth"}
+  # Separate clipping per group; a joint clip would let reconstruction gradients
+  # rescale the backbone.
+  main_clip_grad_norm: 1.0
+  vae_clip_grad_norm: 1.0
+  ema: {decay: 0.9999, use_lit: true, use_buffers: true}
+  # Per-step reseed: training_rng_seed + step * world_size + rank.
+  training_rng_seed: 120101
+  precision: bf16
+  fsdp:
+    enabled: true
+    # Fine-grained VAE units (ResidualBlock/AttentionBlock) avoid one very large
+    # collective for the whole Encoder3d/Decoder3d.
+    module_classes: [ModulatedAttentionBlock, SiglipEncoderLayer, Qwen2DecoderLayer, ResidualBlock, AttentionBlock]
+    reshard_after_forward: false
+    param_dtype: bf16
+    reduce_dtype: bf16
+  cudnn_benchmark: true
+  vae_warmup:
+    enabled: true
+    encoder_batch_size: 9   # per-rank image batch
+    decoder_batch_size: 2   # model.e2e_vae.reconstruction_batch_size
+  skip_nonfinite_grad: false

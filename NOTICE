@@ -1,0 +1,88 @@
+Fuxi
+=====
+
+Fuxi is released under the Apache License 2.0 (see LICENSE).
+
+This repository contains code derived from, or written to interoperate with,
+the third-party projects listed below. Each derived file carries a one-line
+"Adapted from" note. Third-party code keeps its original license.
+
+Derived code
+------------
+
+Show-o / Show-o2 (NUS Show Lab), https://github.com/showlab/Show-o, Apache-2.0
+  Unified model core, omni-attention masks, flow head, inference pipeline,
+  sequence formatters and generation-input builders. The module attribute names
+  of the Show-o2 lineage (for example showo_model, showo, siglip_proj,
+  diffusion_head_a/b) are kept so that checkpoints load without key conversion.
+  fuxi/model/core.py, fuxi/model/omni_attention.py, fuxi/model/flow_head.py,
+  fuxi/pipeline.py, fuxi/data/formatting.py, fuxi/tokenizer.py
+
+Hugging Face Transformers, Qwen2 modeling (the Qwen team, Alibaba Group, and
+the HuggingFace Inc. team), https://github.com/huggingface/transformers, Apache-2.0
+  Trimmed Qwen2 decoder with identical parameter names.
+  fuxi/model/qwen2.py
+  The SigLIP vision encoder is used through the transformers library.
+  fuxi/model/vision.py
+
+Wan2.2 (Alibaba Wan team), https://github.com/Wan-Video/Wan2.2, Apache-2.0
+  Port of the Wan2.2 causal 3D VAE (vae2_2.py).
+  fuxi/model/vae.py
+
+SiT (willisma/SiT), https://github.com/willisma/SiT, MIT
+  Flow-matching transport and ODE sampler.
+  fuxi/model/transport.py
+  The timestep shift t / (t + s - s t) follows FLUX and Stable Diffusion 3
+  (cited, no code copied).
+
+transfusion-pytorch (lucidrains), https://github.com/lucidrains/transfusion-pytorch, MIT
+  Omni-attention mask construction.
+  fuxi/model/omni_attention.py
+
+GLIDE (openai/glide-text2im), https://github.com/openai/glide-text2im, MIT
+  Sinusoidal timestep embedding.
+  fuxi/model/flow_head.py
+
+Algorithms implemented from publications (no code copied)
+-----------------------------------------------------------
+
+Attention Residuals (Kimi Team, arXiv:2603.15031): block attention residuals,
+  extended here with role-specific queries (RQ-Res). fuxi/model/rq_res.py
+Auxiliary-loss-free load balancing (Wang et al., 2024; DeepSeek-V3) and sparse
+  upcycling (Komatsuzaki et al., 2023): used by RP-MoE. fuxi/model/rp_moe.py
+TUNA (arXiv:2512.02014, https://tuna-ai.org/): unified visual representation
+  (a representation encoder on VAE latents) and flow-head design with adaLN-Zero
+  timestep modulation (cited).
+
+Evaluation protocols
+--------------------
+
+lmms-eval (EvolvingLMMs-Lab, MIT) and VLMEvalKit (OpenCompass, Apache-2.0):
+  prompts, answer parsers and scorers of the understanding benchmarks are
+  re-implemented to match their task definitions.
+  fuxi/eval/understanding/
+GenEval (djghosh13/geneval, MIT): fuxi/eval/t2i.py writes its official image
+  layout and invokes its scorer from a user-provided checkout (not vendored).
+DPG-Bench (TencentQQGYLab/ELLA, Apache-2.0): fuxi/eval/t2i.py writes 2x2 grids
+  and invokes the official scorer from a user-provided checkout (not vendored).
+ImgEdit-Bench and ImgEdit-Judge (PKU-YuanGroup/ImgEdit; license: see the
+  upstream repository): the UGE judging prompt is reproduced verbatim and the
+  Basic per-type rubric is read from the official prompts.json.
+  fuxi/eval/edit.py, fuxi/eval/edit_judges.py
+GEdit-Bench (stepfun-ai/Step1X-Edit, Apache-2.0) and VIEScore (TIGER-AI-Lab;
+  license: see the upstream repository): the VIEScore semantic-consistency and
+  perceptual-quality prompts are reproduced verbatim. fuxi/eval/edit_judges.py
+
+Pretrained weights used to build the model
+------------------------------------------
+
+Qwen/Qwen2.5-1.5B-Instruct (Alibaba Qwen team), Apache-2.0
+google/siglip2-so400m-patch16-512 (Google), Apache-2.0
+Wan-AI/Wan2.2-TI2V-5B, file Wan2.2_VAE.pth (Alibaba Wan team), Apache-2.0
+
+Libraries
+---------
+
+The reconstruction loss uses the lpips package (richzhang/PerceptualSimilarity,
+BSD-2-Clause). Other runtime dependencies are listed in pyproject.toml and are
+used under their own licenses.

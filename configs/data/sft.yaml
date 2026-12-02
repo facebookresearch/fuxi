@@ -1,0 +1,79 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Stage 2 fine-tuning data, first part (no editing): an exact, shuffled schedule of task
+# steps. Every rank runs the same task at a given step, so sequence length and image count
+# stay uniform.
+#
+# Source weights are relative exposure budgets inside each stream. conversation and multi_image
+# sources are always understanding samples. Manifest rows: text/conversation {id, [image,]
+# conversations: [{from, value}, ...]}; multi_image {id, images: [<= 6], conversations};
+# pairs {id, image, caption}. Replace every /path/to placeholder.
+data:
+  tokenizer: Qwen/Qwen2.5-1.5B-Instruct
+  mode: fixed_schedule
+  seed: 160001
+  total_steps: 140000
+  num_workers: 8
+  prefetch_factor: 8
+  cond_dropout_prob: 0.1
+  streams:
+    text_4096:
+      steps: 14000
+      batch_size: 8  # per rank
+      bucketing: false
+      seed: 140101
+      replacement_seed: 140201
+      max_replacement_attempts: 16
+      sources:
+        text_1: {type: text, manifest: /path/to/finevision_text.parquet, weight: 30, max_seq_len: 4096}
+        text_2: {type: text, manifest: /path/to/llava_onevision_text.parquet, weight: 30, max_seq_len: 4096}
+        text_3: {type: text, manifest: /path/to/nemotron.parquet, weight: 40, max_seq_len: 4096}
+    single_image_4096:
+      steps: 56000
+      batch_size: 8
+      bucketing: true
+      seed: 160102
+      replacement_seed: 160202
+      max_replacement_attempts: 16
+      sources:
+        llava_ov_1p5_single:
+          {type: conversation, manifest: /path/to/llava_ov_1p5_single.parquet, image_root: /path/to/llava_ov_1p5/images, weight: 19032315, max_seq_len: 4096}
+        mammoth_vl_single:
+          {type: conversation, manifest: /path/to/mammoth_vl_single.parquet, image_root: /path/to/mammoth_vl/images, weight: 15225851, max_seq_len: 4096}
+        finevision_single:
+          {type: conversation, manifest: /path/to/finevision_single.parquet, image_root: /path/to/finevision/images, weight: 19032315, max_seq_len: 4096}
+        honey_data_15m:
+          {type: conversation, manifest: /path/to/honey_data_15m.parquet, image_root: /path/to/honey_data/images, weight: 19906560, max_seq_len: 4096}
+        honey_data_v2:
+          {type: conversation, manifest: /path/to/honey_data_v2.parquet, image_root: /path/to/honey_data_v2/images, weight: 19906560, max_seq_len: 4096}
+        llava_ov_1p5_ai2d:
+          {type: conversation, manifest: /path/to/llava_ov_1p5_ai2d.parquet, image_root: /path/to/llava_ov_1p5/images, weight: 84263, max_seq_len: 4096}
+        honey_data_15m_subset:  # GQA, AI2D and ChartQA training subsets of Honey-Data-15M
+          {type: conversation, manifest: /path/to/honey_data_15m_subset.parquet, image_root: /path/to/honey_data/images, weight: 446696, max_seq_len: 4096}
+    multi_image_8192:
+      steps: 7000
+      batch_size: 2
+      bucketing: true
+      seed: 140103
+      replacement_seed: 140203
+      max_replacement_attempts: 16
+      sources:
+        # Keep rows with 2 to 6 images when building the manifests.
+        mammoth_vl_multi:
+          {type: multi_image, manifest: /path/to/mammoth_vl_multi.parquet, image_root: /path/to/mammoth_vl/images, weight: 1, max_seq_len: 8192}
+        finevision_multi:
+          {type: multi_image, manifest: /path/to/finevision_multi.parquet, image_root: /path/to/finevision/images, weight: 1, max_seq_len: 8192}
+    t2i_2048:
+      steps: 63000
+      batch_size: 8
+      bucketing: true
+      seed: 140104
+      replacement_seed: 140204
+      max_replacement_attempts: 16
+      sources:
+        # High-quality T2I sources (public and your own); p_und: captioning probability.
+        t2i_1:
+          {type: pairs, manifest: /path/to/hq_t2i.parquet, image_root: /path/to/hq_t2i/images, weight: 1, p_und: 0.1, max_seq_len: 2048, caption_key: caption}

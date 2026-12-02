@@ -1,0 +1,104 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Ablation fine-tuning: 27.2K steps from the EMA of an ablation_pretrain.yaml run, with the
+# same component overrides as that run. Replace every /path/to placeholder.
+_base_: [../model/fuxi_base.yaml]
+
+seed: 1
+output_dir: ???
+
+model:
+  flow_head:
+    num_layers: 1
+
+data:
+  tokenizer: Qwen/Qwen2.5-1.5B-Instruct
+  mode: fixed_schedule
+  seed: 83001
+  total_steps: 27200
+  num_workers: 8
+  prefetch_factor: 8
+  cond_dropout_prob: 0.1
+  streams:
+    text:
+      steps: 300
+      batch_size: 8
+      bucketing: false
+      seed: 83100
+      replacement_seed: 84001
+      max_replacement_attempts: 16
+      sources:
+        text_1: {type: text, manifest: /path/to/text_1.parquet, weight: 1, max_seq_len: 4096}
+    multi_image:
+      steps: 1200
+      batch_size: 2
+      bucketing: true
+      seed: 83101
+      replacement_seed: 84001
+      max_replacement_attempts: 16
+      sources:
+        multi_image_1: {type: multi_image, manifest: /path/to/multi_image_1.parquet, image_root: /path/to/multi_image_1/images, weight: 1, max_seq_len: 8192}
+    t2i:
+      steps: 12800
+      batch_size: 12
+      bucketing: true
+      seed: 83102
+      replacement_seed: 84001
+      max_replacement_attempts: 16
+      sources:
+        pairs_1: {type: pairs, manifest: /path/to/hq_t2i.parquet, image_root: /path/to/hq_t2i/images, weight: 1, p_und: 0.05, max_seq_len: 2048, caption_key: caption}
+    single_image:
+      steps: 12900
+      batch_size: 8
+      bucketing: true
+      seed: 83103
+      replacement_seed: 84001
+      max_replacement_attempts: 16
+      sources:
+        conversation_1: {type: conversation, manifest: /path/to/single_image_1.parquet, image_root: /path/to/single_image_1/images, weight: 1, max_seq_len: 4096}
+
+train:
+  max_steps: 27200
+  log_every: 10
+  ckpt_every: 200
+  export_every: 5000
+  resume: auto
+  # Mandatory: EMA of the matching ablation pretraining run.
+  init_from: ???
+  init_use_ema: true
+  continue_from: null
+  lr: 1.0e-5
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.01
+  lr_schedule:
+    type: warmup_cosine
+    warmup_steps: 2000
+    total_steps: 27200
+    min_lr_ratio: 1.0  # linear warmup, then constant
+  vae_lr: 1.0e-5
+  vae_weight_decay: 0.0
+  vae_update_every: 1
+  vae_reconstruction_coeff: 1.0
+  # LPIPS-VGG weights from scripts/download_assets.sh (null: fetch the public ones online).
+  reconstruction: {w_l1: 2.0, w_lpips: 0.4, lpips_path: "${oc.env:FUXI_ASSETS,assets}/lpips_vgg16.pth"}
+  main_clip_grad_norm: 1.0
+  vae_clip_grad_norm: 1.0
+  ema: {decay: 0.9999, use_lit: true, use_buffers: true}
+  training_rng_seed: 82001
+  precision: bf16
+  fsdp:
+    enabled: true
+    module_classes: [ModulatedAttentionBlock, SiglipEncoderLayer, Qwen2DecoderLayer, ResidualBlock, AttentionBlock]
+    reshard_after_forward: false
+    param_dtype: bf16
+    reduce_dtype: bf16
+  cudnn_benchmark: true
+  vae_warmup:
+    enabled: true
+    encoder_batch_size: 12
+    decoder_batch_size: 2
+  skip_nonfinite_grad: false

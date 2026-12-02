@@ -1,0 +1,59 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Stage 2 fine-tuning, later part: continues the sft.yaml run (model, optimizer, EMA,
+# LR schedule and step) up to step 200K with image editing data added. Use a new
+# output_dir and the same number of GPUs as the sft.yaml run.
+#
+#   torchrun ... -m fuxi.train --config configs/train/sft_edit.yaml \
+#     output_dir=/path/to/run_edit train.continue_from=/path/to/run/ckpt/step_00140000
+_base_: [../model/fuxi_base.yaml, ../data/sft_edit.yaml]
+
+seed: 1
+output_dir: ???
+
+train:
+  max_steps: 200000
+  log_every: 10
+  ckpt_every: 500
+  export_every: 5000
+  resume: auto
+  init_from: null
+  init_use_ema: true
+  # Mandatory: last checkpoint of the sft.yaml run (ckpt/step_XXXXXXXX).
+  continue_from: ???
+  lr: 1.0e-5
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.01
+  lr_schedule:
+    type: warmup_cosine
+    warmup_steps: 2000
+    total_steps: 200000  # the whole stage
+    min_lr_ratio: 0.1
+  vae_lr: 2.0e-6
+  vae_weight_decay: 0.0
+  vae_update_every: 4
+  vae_reconstruction_coeff: 1.0
+  # LPIPS-VGG weights from scripts/download_assets.sh (null: fetch the public ones online).
+  reconstruction: {w_l1: 2.0, w_lpips: 0.4, lpips_path: "${oc.env:FUXI_ASSETS,assets}/lpips_vgg16.pth"}
+  main_clip_grad_norm: 1.0
+  vae_clip_grad_norm: 1.0
+  ema: {decay: 0.9999, use_lit: true, use_buffers: true}
+  training_rng_seed: 140301
+  precision: bf16
+  fsdp:
+    enabled: true
+    module_classes: [ModulatedAttentionBlock, SiglipEncoderLayer, Qwen2DecoderLayer, ResidualBlock, AttentionBlock]
+    reshard_after_forward: false
+    param_dtype: bf16
+    reduce_dtype: bf16
+  cudnn_benchmark: true
+  vae_warmup:
+    enabled: true
+    # Largest per-rank image input: 4 edit samples x 3 images, or 2 multi-image samples x 6.
+    encoder_batch_size: 12
+    decoder_batch_size: 2
+  skip_nonfinite_grad: false

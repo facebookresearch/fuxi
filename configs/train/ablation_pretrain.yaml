@@ -1,0 +1,55 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Ablation pretraining: 70K steps with a 1-layer flow head. Components are switched off
+# with command-line overrides, e.g. the dense baseline:
+#   model.rq_res.enabled=false model.rp_moe.enabled=false model.e2e_vae.enabled=false
+_base_: [../model/fuxi_base.yaml, ../data/ablation_pretrain.yaml]
+
+seed: 1
+output_dir: ???
+
+model:
+  flow_head:
+    num_layers: 1
+
+train:
+  max_steps: 70000
+  log_every: 10
+  ckpt_every: 200
+  export_every: 5000
+  resume: auto
+  init_from: null
+  init_use_ema: true
+  continue_from: null
+  lr: 1.0e-4
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.01
+  lr_schedule:
+    type: constant
+  vae_lr: 1.0e-5
+  vae_weight_decay: 0.0
+  vae_update_every: 1
+  vae_reconstruction_coeff: 1.0
+  # LPIPS-VGG weights from scripts/download_assets.sh (null: fetch the public ones online).
+  reconstruction: {w_l1: 2.0, w_lpips: 0.4, lpips_path: "${oc.env:FUXI_ASSETS,assets}/lpips_vgg16.pth"}
+  main_clip_grad_norm: 1.0
+  vae_clip_grad_norm: 1.0
+  ema: {decay: 0.9999, use_lit: true, use_buffers: true}
+  training_rng_seed: 82001
+  precision: bf16
+  fsdp:
+    enabled: true
+    module_classes: [ModulatedAttentionBlock, SiglipEncoderLayer, Qwen2DecoderLayer, ResidualBlock, AttentionBlock]
+    reshard_after_forward: false
+    param_dtype: bf16
+    reduce_dtype: bf16
+  cudnn_benchmark: true
+  vae_warmup:
+    enabled: true
+    encoder_batch_size: 24  # per-rank image batch
+    decoder_batch_size: 2
+  skip_nonfinite_grad: false

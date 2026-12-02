@@ -1,0 +1,19 @@
+# Outputs and checkpoints
+outputs/
+runs/
+assets/
+tb/
+wandb/
+*.safetensors
+*.pt
+*.pth
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/

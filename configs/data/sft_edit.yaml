@@ -1,0 +1,102 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+# Stage 2 fine-tuning data, later part: the sft.yaml streams plus image editing. Single- and
+# two-reference editing are separate tasks so that every rank runs the same sequence length
+# and image count at a given step.
+#
+# Manifest rows: edit {id, images: [condition..., target], instruction}; see sft.yaml for the
+# other row types. Source weights are relative exposure budgets inside each stream.
+# Replace every /path/to placeholder.
+data:
+  tokenizer: Qwen/Qwen2.5-1.5B-Instruct
+  mode: fixed_schedule
+  seed: 140001
+  total_steps: 60000
+  num_workers: 8
+  prefetch_factor: 8
+  cond_dropout_prob: 0.1
+  streams:
+    text_4096:
+      steps: 3000
+      batch_size: 8  # per rank
+      bucketing: false
+      seed: 140101
+      replacement_seed: 140201
+      max_replacement_attempts: 16
+      sources:
+        text_1: {type: text, manifest: /path/to/finevision_text.parquet, weight: 30, max_seq_len: 4096}
+        text_2: {type: text, manifest: /path/to/llava_onevision_text.parquet, weight: 30, max_seq_len: 4096}
+        text_3: {type: text, manifest: /path/to/nemotron.parquet, weight: 40, max_seq_len: 4096}
+    single_image_4096:
+      steps: 21000
+      batch_size: 8
+      bucketing: true
+      seed: 140102
+      replacement_seed: 140202
+      max_replacement_attempts: 16
+      sources:
+        llava_ov_1p5_single:
+          {type: conversation, manifest: /path/to/llava_ov_1p5_single.parquet, image_root: /path/to/llava_ov_1p5/images, weight: 17782199, max_seq_len: 4096}
+        mammoth_vl_single:
+          {type: conversation, manifest: /path/to/mammoth_vl_single.parquet, image_root: /path/to/mammoth_vl/images, weight: 14225759, max_seq_len: 4096}
+        finevision_single:
+          {type: conversation, manifest: /path/to/finevision_single.parquet, image_root: /path/to/finevision/images, weight: 17782199, max_seq_len: 4096}
+        honey_data_15m:
+          {type: conversation, manifest: /path/to/honey_data_15m.parquet, image_root: /path/to/honey_data/images, weight: 14225759, max_seq_len: 4096}
+        honey_data_v2:
+          {type: conversation, manifest: /path/to/honey_data_v2.parquet, image_root: /path/to/honey_data_v2/images, weight: 14225759, max_seq_len: 4096}
+        llava_ov_1p5_ai2d:
+          {type: conversation, manifest: /path/to/llava_ov_1p5_ai2d.parquet, image_root: /path/to/llava_ov_1p5/images, weight: 78728, max_seq_len: 4096}
+        honey_data_15m_subset:  # GQA, AI2D and ChartQA training subsets of Honey-Data-15M
+          {type: conversation, manifest: /path/to/honey_data_15m_subset.parquet, image_root: /path/to/honey_data/images, weight: 417356, max_seq_len: 4096}
+    multi_image_8192:
+      steps: 3000
+      batch_size: 2
+      bucketing: true
+      seed: 140103
+      replacement_seed: 140203
+      max_replacement_attempts: 16
+      sources:
+        mammoth_vl_multi:
+          {type: multi_image, manifest: /path/to/mammoth_vl_multi.parquet, image_root: /path/to/mammoth_vl/images, weight: 1, max_seq_len: 8192}
+        finevision_multi:
+          {type: multi_image, manifest: /path/to/finevision_multi.parquet, image_root: /path/to/finevision/images, weight: 1, max_seq_len: 8192}
+    t2i_2048:
+      steps: 27000
+      batch_size: 8
+      bucketing: true
+      seed: 140104
+      replacement_seed: 140204
+      max_replacement_attempts: 16
+      sources:
+        # High-quality T2I sources (see sft.yaml).
+        t2i_1:
+          {type: pairs, manifest: /path/to/hq_t2i.parquet, image_root: /path/to/hq_t2i/images, weight: 1, p_und: 0.1, max_seq_len: 2048, caption_key: caption}
+    edit_single_ref_4096:
+      steps: 3802
+      batch_size: 4
+      bucketing: true
+      seed: 140105
+      replacement_seed: 140205
+      max_replacement_attempts: 16
+      sources:
+        # Public editing sets (Pico-Banana-400K, GPT-Image-Edit, ImgEdit); add a source per set
+        # and your own pairs. Edit samples are always generation samples.
+        pico_banana_400k:
+          {type: edit, manifest: /path/to/pico_banana_400k.parquet, image_root: /path/to/pico_banana/images, weight: 500000, max_seq_len: 4096}
+        gpt_image_edit:
+          {type: edit, manifest: /path/to/gpt_image_edit.parquet, image_root: /path/to/gpt_image_edit/images, weight: 1695352, max_seq_len: 4096}
+    edit_two_ref_8192:
+      steps: 2198
+      batch_size: 4
+      bucketing: true
+      seed: 140106
+      replacement_seed: 140206
+      max_replacement_attempts: 16
+      sources:
+        # Two condition images plus the target; list your own sources.
+        edit_two_ref_1:
+          {type: edit, manifest: /path/to/edit_two_ref.parquet, image_root: /path/to/edit_two_ref/images, weight: 1, max_seq_len: 8192}

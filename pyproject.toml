@@ -1,0 +1,49 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# This source code is licensed under the license found in the
+# LICENSE file in the root directory of this source tree.
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fuxi"
+version = "0.1.0"
+description = "Fuxi: conflict-aware tri-level coordination for unified multimodal understanding and generation"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+dependencies = [
+    "torch>=2.6",
+    "torchvision",
+    # Only configs, the tokenizer and the SigLIP vision model are used from transformers.
+    "transformers>=4.49,<6",
+    "safetensors",
+    "huggingface_hub",
+    "omegaconf",
+    "einops",
+    "torchdiffeq",
+    "lpips",
+    "pillow",
+    "numpy",
+    "pyarrow",
+    "torchdata>=0.8",
+    "tensorboard",
+]
+
+[project.optional-dependencies]
+# Benchmark data loading and the editing judges (OpenAI-compatible client,
+# multi-GPU sharding of a local 72B judge).
+eval = ["datasets", "openai", "accelerate"]
+
+[tool.setuptools.packages.find]
+include = ["fuxi*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Pinned so the result does not depend on the ruff version's default set.
+select = ["E4", "E7", "E9", "F"]
